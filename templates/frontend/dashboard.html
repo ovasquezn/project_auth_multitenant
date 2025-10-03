@@ -1,0 +1,201 @@
+{% extends 'base.html' %}
+
+{% block title %}Dashboard - AuthX{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <h1 class="mb-4">
+            <i class="bi bi-speedometer2"></i> Dashboard
+        </h1>
+    </div>
+</div>
+
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="card bg-primary text-white">
+            <div class="card-body">
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <h4 class="card-title">{{ user.first_name|default:"Usuario" }}</h4>
+                        <p class="card-text">{{ user.email }}</p>
+                    </div>
+                    <div>
+                        <i class="bi bi-person-circle" style="font-size: 3rem;"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-3">
+        <div class="card bg-success text-white">
+            <div class="card-body">
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <h4 class="card-title">Estado</h4>
+                        <p class="card-text">
+                            {% if user.is_verified %}
+                                <i class="bi bi-check-circle"></i> Verificado
+                            {% else %}
+                                <i class="bi bi-exclamation-circle"></i> Pendiente
+                            {% endif %}
+                        </p>
+                    </div>
+                    <div>
+                        <i class="bi bi-shield-check" style="font-size: 3rem;"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-3">
+        <div class="card bg-info text-white">
+            <div class="card-body">
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <h4 class="card-title">Tenant</h4>
+                        <p class="card-text">
+                            {% if tenant %}
+                                {{ tenant.name }}
+                            {% else %}
+                                Sin asignar
+                            {% endif %}
+                        </p>
+                    </div>
+                    <div>
+                        <i class="bi bi-building" style="font-size: 3rem;"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-3">
+        <div class="card bg-warning text-white">
+            <div class="card-body">
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <h4 class="card-title">Rol</h4>
+                        <p class="card-text">
+                            {% if user.current_tenant_role %}
+                                {{ user.current_tenant_role|title }}
+                            {% else %}
+                                Usuario
+                            {% endif %}
+                        </p>
+                    </div>
+                    <div>
+                        <i class="bi bi-person-badge" style="font-size: 3rem;"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="card-title mb-0">
+                    <i class="bi bi-info-circle"></i> Información de la Cuenta
+                </h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <h6>Información Personal</h6>
+                        <p><strong>Nombre:</strong> {{ user.first_name }} {{ user.last_name }}</p>
+                        <p><strong>Email:</strong> {{ user.email }}</p>
+                        <p><strong>Teléfono:</strong> {{ user.phone|default:"No especificado" }}</p>
+                        <p><strong>Idioma:</strong> {{ user.language|title }}</p>
+                    </div>
+                    <div class="col-md-6">
+                        <h6>Información de la Cuenta</h6>
+                        <p><strong>Fecha de Registro:</strong> {{ user.created_at|date:"d/m/Y H:i" }}</p>
+                        <p><strong>Última Actualización:</strong> {{ user.updated_at|date:"d/m/Y H:i" }}</p>
+                        <p><strong>Zona Horaria:</strong> {{ user.timezone }}</p>
+                        <p><strong>Admin de Tenant:</strong> 
+                            {% if user.is_tenant_admin %}
+                                <span class="badge bg-success">Sí</span>
+                            {% else %}
+                                <span class="badge bg-secondary">No</span>
+                            {% endif %}
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="card-title mb-0">
+                    <i class="bi bi-gear"></i> Acciones Rápidas
+                </h5>
+            </div>
+            <div class="card-body">
+                <div class="d-grid gap-2">
+                    <a href="{% url 'frontend:profile' %}" class="btn btn-outline-primary">
+                        <i class="bi bi-person"></i> Ver Perfil
+                    </a>
+                    <a href="{% url 'frontend:password_change' %}" class="btn btn-outline-warning">
+                        <i class="bi bi-key"></i> Cambiar Contraseña
+                    </a>
+                    {% if not user.is_verified %}
+                        <button class="btn btn-outline-info" onclick="resendVerification()">
+                            <i class="bi bi-envelope"></i> Reenviar Verificación
+                        </button>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        
+        {% if tenant %}
+        <div class="card mt-3">
+            <div class="card-header">
+                <h5 class="card-title mb-0">
+                    <i class="bi bi-building"></i> Información del Tenant
+                </h5>
+            </div>
+            <div class="card-body">
+                <p><strong>Empresa:</strong> {{ tenant.name }}</p>
+                <p><strong>Slug:</strong> {{ tenant.slug }}</p>
+                <p><strong>Dominio:</strong> {{ tenant.domain }}</p>
+                <p><strong>Plan:</strong> {{ tenant.subscription_plan|title }}</p>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function resendVerification() {
+    if (confirm('¿Reenviar email de verificación?')) {
+        fetch('/api/auth/resend-verification/', {
+            method: 'POST',
+            headers: {
+                'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value,
+                'Content-Type': 'application/json',
+            },
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.message) {
+                alert(data.message);
+            } else if (data.error) {
+                alert(data.error);
+            }
+        })
+        .catch(error => {
+            alert('Error al reenviar la verificación');
+        });
+    }
+}
+</script>
+{% endblock %}
