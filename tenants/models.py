@@ -85,10 +85,10 @@ class TenantUser(models.Model):
     """
     Model representing the relationship between users and tenants.
     """
-    user = models.OneToOneField(
+    user = models.ForeignKey(
         User,
         on_delete=models.CASCADE,
-        related_name='tenant_user',
+        related_name='tenant_users',
         verbose_name="Usuario"
     )
     tenant = models.ForeignKey(

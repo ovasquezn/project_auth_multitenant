@@ -204,3 +204,5 @@ class TenantSwitchSerializer(serializers.Serializer):
             return value
         except Tenant.DoesNotExist:
             raise serializers.ValidationError("Tenant no encontrado.")
+
+

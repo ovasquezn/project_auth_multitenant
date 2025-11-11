@@ -24,6 +24,9 @@ class TenantMiddleware(MiddlewareMixin):
             '/static/',
             '/media/',
             '/favicon.ico',
+            '/api/schema/',
+            '/api/docs/',
+            '/api/redoc/',
         ]
         
         if any(request.path.startswith(path) for path in skip_paths):
@@ -62,9 +65,18 @@ class TenantMiddleware(MiddlewareMixin):
         if hasattr(view_func, 'skip_tenant_check'):
             return None
         
-        # If no tenant is set and we're not in admin or auth views
+        # If no tenant is set and we're not in admin, auth, or static views
         if not hasattr(request, 'tenant') or request.tenant is None:
-            if not any(request.path.startswith(path) for path in ['/admin/', '/api/auth/']):
+            if not any(request.path.startswith(path) for path in ['/admin/', '/api/auth/', '/static/', '/media/', '/api/schema/', '/api/docs/', '/api/redoc/']):
+                # For frontend pages without tenant, allow access to auth pages and dashboard
+                allowed_paths = ['/', '/login/', '/register/', '/dashboard/', '/verify-email/', '/password-reset/']
+                if request.path in allowed_paths or request.path.startswith('/password-reset/'):
+                    return None
+                # If user is authenticated, allow access to dashboard
+                if request.user.is_authenticated and request.path == '/dashboard/':
+                    return None
                 raise Http404("Tenant not found")
         
         return None
+
+

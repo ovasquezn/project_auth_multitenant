@@ -62,9 +62,19 @@ class TenantDetailView(generics.RetrieveUpdateAPIView):
 class TenantCreateView(generics.CreateAPIView):
     """
     Create a new tenant.
+    Only superusers can create tenants.
     """
     permission_classes = [permissions.IsAuthenticated]
     serializer_class = TenantCreateSerializer
+
+    def check_permissions(self, request):
+        """Check if user is superuser."""
+        if not request.user.is_superuser:
+            self.permission_denied(
+                request, 
+                message="Solo los administradores del sistema pueden crear tenants."
+            )
+        return super().check_permissions(request)
 
     def perform_create(self, serializer):
         """Create tenant and assign user as owner."""
