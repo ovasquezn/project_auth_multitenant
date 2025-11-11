@@ -112,36 +112,27 @@ class User(AbstractUser):
     @property
     def current_tenant(self):
         """Get the current tenant for this user."""
-        try:
-            tenant_user = self.tenant_user
-            return tenant_user.tenant if tenant_user else None
-        except TenantUser.DoesNotExist:
-            return None
+        from tenants.models import TenantUser
+        tenant_user = self.tenant_users.filter(is_active=True).first()
+        return tenant_user.tenant if tenant_user else None
 
     @property
     def current_tenant_role(self):
         """Get the current tenant role for this user."""
-        try:
-            tenant_user = self.tenant_user
-            return tenant_user.role if tenant_user else None
-        except TenantUser.DoesNotExist:
-            return None
+        from tenants.models import TenantUser
+        tenant_user = self.tenant_users.filter(is_active=True).first()
+        return tenant_user.role if tenant_user else None
 
     def can_access_tenant(self, tenant):
         """Check if user can access a specific tenant."""
-        try:
-            tenant_user = self.tenant_user
-            return tenant_user.tenant == tenant and tenant_user.is_active
-        except TenantUser.DoesNotExist:
-            return False
+        from tenants.models import TenantUser
+        return self.tenant_users.filter(tenant=tenant, is_active=True).exists()
 
     def get_tenant_role(self, tenant):
         """Get user's role in a specific tenant."""
-        try:
-            tenant_user = self.tenant_user
-            return tenant_user.role if tenant_user.tenant == tenant else None
-        except TenantUser.DoesNotExist:
-            return None
+        from tenants.models import TenantUser
+        tenant_user = self.tenant_users.filter(tenant=tenant).first()
+        return tenant_user.role if tenant_user else None
 
 
 class UserProfile(models.Model):
@@ -226,6 +217,41 @@ class PasswordResetToken(models.Model):
 
     def __str__(self):
         return f"Token de recuperación para {self.user.email}"
+
+    @property
+    def is_expired(self):
+        """Check if the token has expired."""
+        return timezone.now() > self.expires_at
+
+    @property
+    def is_valid(self):
+        """Check if the token is valid (not expired and not used)."""
+        return not self.is_expired and not self.is_used
+
+
+class EmailVerificationToken(models.Model):
+    """
+    Model for email verification tokens.
+    """
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='email_verification_tokens',
+        verbose_name="Usuario"
+    )
+    token = models.CharField(max_length=100, unique=True, verbose_name="Token")
+    is_used = models.BooleanField(default=False, verbose_name="Usado")
+    expires_at = models.DateTimeField(verbose_name="Expira en")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Fecha de Creación")
+    ip_address = models.GenericIPAddressField(blank=True, null=True, verbose_name="Dirección IP")
+
+    class Meta:
+        verbose_name = "Token de Verificación"
+        verbose_name_plural = "Tokens de Verificación"
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"Token de verificación para {self.user.email}"
 
     @property
     def is_expired(self):
