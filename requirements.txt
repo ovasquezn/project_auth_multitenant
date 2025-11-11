@@ -15,7 +15,6 @@ celery==5.3.4
 redis==5.0.1
 # Security and validation
 django-ratelimit==4.1.0
-django-password-validators==1.4.0
 # Frontend integration
 django-crispy-forms==2.1
 crispy-bootstrap5==0.7
