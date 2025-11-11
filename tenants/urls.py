@@ -24,3 +24,5 @@ urlpatterns = [
     path('<slug:tenant_slug>/invitations/<int:pk>/', views.TenantInvitationDetailView.as_view(), name='tenant-invitation-detail'),
     path('<slug:tenant_slug>/invitations/<int:invitation_id>/resend/', views.resend_invitation, name='tenant-invitation-resend'),
 ]
+
+

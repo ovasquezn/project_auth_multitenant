@@ -32,3 +32,5 @@ urlpatterns = [
     # Invitations
     path('accept-invitation/', views.accept_invitation, name='accept_invitation'),
 ]
+
+
