@@ -65,7 +65,8 @@
                             <input type="password" class="form-control" id="password" name="password" required>
                         </div>
                         <div class="form-text">
-                            La contraseña debe tener al menos 8 caracteres, incluyendo mayúsculas, minúsculas, números y símbolos.
+                            Tu contraseña debe tener al menos 8 caracteres y contener letras mayúsculas, 
+                            minúsculas, números y al menos un símbolo especial para mayor seguridad.
                         </div>
                     </div>
                     
@@ -80,7 +81,7 @@
                     </div>
                     
                     <div class="mb-3">
-                        <label for="tenant_slug" class="form-label">Slug de la Empresa (Opcional)</label>
+                        <label for="tenant_slug" class="form-label">Unirse a una Empresa Existente (Opcional)</label>
                         <div class="input-group">
                             <span class="input-group-text">
                                 <i class="bi bi-building"></i>
@@ -89,7 +90,10 @@
                                    placeholder="mi-empresa">
                         </div>
                         <div class="form-text">
-                            Si tienes un código de invitación, déjalo vacío y usa el campo de abajo.
+                            Si ya perteneces a una organización, ingresa su identificador aquí. 
+                            Si dejas este campo vacío, se creará automáticamente una nueva organización 
+                            para ti y serás su administrador. Si recibiste un código de invitación, 
+                            usa el campo de abajo en su lugar.
                         </div>
                     </div>
                     
@@ -107,7 +111,8 @@
                     <div class="mb-3 form-check">
                         <input type="checkbox" class="form-check-input" id="terms" required>
                         <label class="form-check-label" for="terms">
-                            Acepto los <a href="#" class="text-decoration-none">términos y condiciones</a>
+                            He leído y acepto los <a href="#" class="text-decoration-none">términos y condiciones de uso</a> 
+                            y la <a href="#" class="text-decoration-none">política de privacidad</a>
                         </label>
                     </div>
                     
@@ -131,3 +136,5 @@
     </div>
 </div>
 {% endblock %}
+
+

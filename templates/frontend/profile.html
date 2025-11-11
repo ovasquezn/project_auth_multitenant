@@ -1,0 +1,84 @@
+{% extends 'base.html' %}
+
+{% block title %}Mi Perfil - AuthX{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-10">
+        <div class="card shadow">
+            <div class="card-header bg-primary text-white">
+                <h3 class="card-title mb-0">
+                    <i class="bi bi-person-circle"></i> Mi Perfil
+                </h3>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <h5 class="mb-3">Información Personal</h5>
+                        <p><strong>Nombre:</strong> {{ user.first_name }} {{ user.last_name }}</p>
+                        <p><strong>Email:</strong> {{ user.email }}</p>
+                        <p><strong>Teléfono:</strong> {{ user.phone|default:"No especificado" }}</p>
+                        <p><strong>Idioma:</strong> {{ user.language|title }}</p>
+                        <p><strong>Zona Horaria:</strong> {{ user.timezone }}</p>
+                    </div>
+                    <div class="col-md-6">
+                        <h5 class="mb-3">Información de la Cuenta</h5>
+                        <p><strong>Estado:</strong> 
+                            {% if user.is_verified %}
+                                <span class="badge bg-success">Verificado</span>
+                            {% else %}
+                                <span class="badge bg-warning">Pendiente de Verificación</span>
+                            {% endif %}
+                        </p>
+                        <p><strong>Fecha de Registro:</strong> {{ user.created_at|date:"d/m/Y H:i" }}</p>
+                        <p><strong>Última Actualización:</strong> {{ user.updated_at|date:"d/m/Y H:i" }}</p>
+                        <p><strong>Último Acceso:</strong> 
+                            {% if user.last_login %}
+                                {{ user.last_login|date:"d/m/Y H:i" }}
+                            {% else %}
+                                Nunca
+                            {% endif %}
+                        </p>
+                    </div>
+                </div>
+                
+                {% if profile %}
+                <hr>
+                <div class="row">
+                    <div class="col-12">
+                        <h5 class="mb-3">Perfil Extendido</h5>
+                        {% if profile.bio %}
+                        <p><strong>Biografía:</strong> {{ profile.bio }}</p>
+                        {% endif %}
+                        {% if profile.website %}
+                        <p><strong>Sitio Web:</strong> <a href="{{ profile.website }}" target="_blank">{{ profile.website }}</a></p>
+                        {% endif %}
+                        {% if profile.location %}
+                        <p><strong>Ubicación:</strong> {{ profile.location }}</p>
+                        {% endif %}
+                        <p><strong>Notificaciones:</strong> 
+                            {% if profile.notifications_enabled %}
+                                <span class="badge bg-success">Habilitadas</span>
+                            {% else %}
+                                <span class="badge bg-secondary">Deshabilitadas</span>
+                            {% endif %}
+                        </p>
+                    </div>
+                </div>
+                {% endif %}
+                
+                <hr>
+                <div class="d-grid gap-2 d-md-flex justify-content-md-end">
+                    <a href="{% url 'frontend:dashboard' %}" class="btn btn-secondary">
+                        <i class="bi bi-arrow-left"></i> Volver al Dashboard
+                    </a>
+                    <a href="{% url 'frontend:password_change' %}" class="btn btn-warning">
+                        <i class="bi bi-key"></i> Cambiar Contraseña
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
