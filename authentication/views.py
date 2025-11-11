@@ -35,19 +35,33 @@ class UserRegistrationView(APIView):
 
     def post(self, request):
         """Register a new user."""
-        serializer = UserRegistrationSerializer(data=request.data)
-        if serializer.is_valid():
-            user = serializer.save()
+        try:
+            serializer = UserRegistrationSerializer(data=request.data)
+            if serializer.is_valid():
+                user = serializer.save()
+                
+                # Send verification email (async if Celery is available, sync otherwise)
+                try:
+                    send_verification_email.delay(user.id)
+                except Exception as e:
+                    # If Celery is not available, send email synchronously
+                    logger.warning(f"Celery not available, sending email synchronously: {str(e)}")
+                    try:
+                        send_verification_email(user.id)
+                    except Exception as email_error:
+                        logger.error(f"Error sending verification email: {str(email_error)}")
+                
+                return Response({
+                    'message': 'Usuario registrado exitosamente. Revisa tu email para verificar tu cuenta.',
+                    'user_id': str(user.id)
+                }, status=status.HTTP_201_CREATED)
             
-            # Send verification email
-            send_verification_email.delay(user.id)
-            
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        except Exception as e:
+            logger.error(f"Error in user registration: {str(e)}", exc_info=True)
             return Response({
-                'message': 'Usuario registrado exitosamente. Revisa tu email para verificar tu cuenta.',
-                'user_id': str(user.id)
-            }, status=status.HTTP_201_CREATED)
-        
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+                'error': 'Error interno del servidor. Por favor, intenta nuevamente.'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
 class UserLoginView(TokenObtainPairView):
@@ -69,8 +83,9 @@ class UserLoginView(TokenObtainPairView):
             # Update tenant user last login
             if hasattr(request, 'tenant') and request.tenant:
                 try:
-                    tenant_user = user.tenant_user.get(tenant=request.tenant)
-                    tenant_user.update_last_login()
+                    tenant_user = user.tenant_users.filter(tenant=request.tenant).first()
+                    if tenant_user:
+                        tenant_user.update_last_login()
                 except:
                     pass
             
@@ -188,19 +203,21 @@ class EmailVerificationView(APIView):
 
     def post(self, request):
         """Verify user email."""
-        serializer = EmailVerificationSerializer(data=request.data)
-        if serializer.is_valid():
-            # This would be implemented based on your email verification system
-            # For now, we'll just mark the user as verified
-            try:
-                user = User.objects.get(email=request.data.get('email'))
-                user.is_verified = True
-                user.save()
-                return Response({'message': 'Email verificado exitosamente.'}, status=status.HTTP_200_OK)
-            except User.DoesNotExist:
-                return Response({'error': 'Usuario no encontrado.'}, status=status.HTTP_400_BAD_REQUEST)
-        
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            serializer = EmailVerificationSerializer(data=request.data)
+            if serializer.is_valid():
+                user = serializer.save()
+                return Response({
+                    'message': 'Email verificado exitosamente. Ya puedes iniciar sesión.',
+                    'user_id': str(user.id)
+                }, status=status.HTTP_200_OK)
+            
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        except Exception as e:
+            logger.error(f"Error in email verification: {str(e)}", exc_info=True)
+            return Response({
+                'error': 'Error al verificar el email. Por favor, intenta nuevamente.'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
 class ResendVerificationEmailView(APIView):
@@ -259,7 +276,7 @@ def accept_invitation(request):
         # Check if user already exists
         try:
             user = User.objects.get(email=invitation.email)
-            if user.tenant_user.filter(tenant=invitation.tenant).exists():
+            if user.tenant_users.filter(tenant=invitation.tenant).exists():
                 return Response({'error': 'El usuario ya pertenece a este tenant.'}, status=status.HTTP_400_BAD_REQUEST)
         except User.DoesNotExist:
             return Response({'error': 'Usuario no encontrado. Regístrate primero.'}, status=status.HTTP_400_BAD_REQUEST)

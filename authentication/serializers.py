@@ -31,47 +31,98 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
         ]
 
     def validate(self, attrs):
-        """Validate the registration data."""
+        """
+        Valida los datos de registro.
+        Verifica que las contraseñas coincidan y valida la existencia
+        de invitaciones o tenants si se proporcionan.
+        """
         if attrs['password'] != attrs['password_confirm']:
-            raise serializers.ValidationError("Las contraseñas no coinciden.")
+            raise serializers.ValidationError(
+                "Las contraseñas ingresadas no coinciden. Por favor, verifica que ambas sean idénticas."
+            )
         
-        # Check if user is registering with invitation
-        if attrs.get('invitation_token'):
+        # Normalizar valores opcionales: convertir strings vacíos a None
+        invitation_token = attrs.get('invitation_token')
+        tenant_slug = attrs.get('tenant_slug')
+        
+        if invitation_token:
+            invitation_token = invitation_token.strip() or None
+        else:
+            invitation_token = None
+            
+        if tenant_slug:
+            tenant_slug = tenant_slug.strip() or None
+        else:
+            tenant_slug = None
+        
+        # Validar invitación si se proporciona
+        if invitation_token:
             try:
                 invitation = TenantInvitation.objects.get(
-                    token=attrs['invitation_token'],
+                    token=invitation_token,
                     is_accepted=False
                 )
                 if invitation.is_expired:
-                    raise serializers.ValidationError("La invitación ha expirado.")
+                    raise serializers.ValidationError(
+                        "Esta invitación ya ha expirado. Por favor, solicita una nueva invitación."
+                    )
             except TenantInvitation.DoesNotExist:
-                raise serializers.ValidationError("Token de invitación inválido.")
+                raise serializers.ValidationError(
+                    "El código de invitación proporcionado no es válido. Verifica que lo hayas copiado correctamente."
+                )
         
-        # Check if user is registering for a new tenant
-        elif attrs.get('tenant_slug'):
+        # Validar tenant existente si se proporciona slug
+        elif tenant_slug:
             try:
-                tenant = Tenant.objects.get(slug=attrs['tenant_slug'], is_active=True)
+                tenant = Tenant.objects.get(slug=tenant_slug, is_active=True)
                 if not tenant.can_add_users:
-                    raise serializers.ValidationError("El tenant ha alcanzado el límite de usuarios.")
+                    raise serializers.ValidationError(
+                        f"La organización '{tenant.name}' ha alcanzado el límite máximo de usuarios "
+                        f"permitidos en su plan actual. Contacta al administrador para más información."
+                    )
             except Tenant.DoesNotExist:
-                raise serializers.ValidationError("Tenant no encontrado.")
+                raise serializers.ValidationError(
+                    f"No se encontró ninguna organización con el identificador '{tenant_slug}'. "
+                    f"Verifica que el identificador sea correcto o deja este campo vacío para crear una nueva organización."
+                )
+        
+        # Si no se proporciona ni invitación ni slug, se creará un tenant automáticamente
+        # Esto se maneja en el método create()
+        
+        # Actualizar attrs con valores normalizados
+        attrs['invitation_token'] = invitation_token
+        attrs['tenant_slug'] = tenant_slug
         
         return attrs
 
     def create(self, validated_data):
-        """Create a new user."""
+        """
+        Crea un nuevo usuario y lo asocia a un tenant.
+        
+        El proceso puede seguir tres caminos:
+        1. Si hay código de invitación: une al usuario al tenant de la invitación
+        2. Si hay slug de tenant: une al usuario al tenant existente como propietario
+        3. Si no hay ninguno: crea automáticamente un nuevo tenant para el usuario
+        """
         validated_data.pop('password_confirm')
         tenant_slug = validated_data.pop('tenant_slug', None)
         invitation_token = validated_data.pop('invitation_token', None)
         
-        # Create user
+        # Normalizar strings vacíos a None
+        if tenant_slug:
+            tenant_slug = tenant_slug.strip() or None
+        if invitation_token:
+            invitation_token = invitation_token.strip() or None
+        
+        # Crear el usuario
         user = User.objects.create_user(**validated_data)
         
-        # Create user profile
+        # Crear el perfil del usuario
         UserProfile.objects.create(user=user)
         
-        # Handle tenant assignment
+        # Asignar tenant según el caso
         if invitation_token:
+            # El usuario se une mediante invitación
             invitation = TenantInvitation.objects.get(token=invitation_token)
             TenantUser.objects.create(
                 user=user,
@@ -81,11 +132,60 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
             invitation.is_accepted = True
             invitation.save()
         elif tenant_slug:
+            # El usuario se une a un tenant existente
             tenant = Tenant.objects.get(slug=tenant_slug)
             TenantUser.objects.create(
                 user=user,
                 tenant=tenant,
-                role='owner'  # First user becomes owner
+                role='owner'  # El primer usuario se convierte en propietario
+            )
+        else:
+            # Crear un nuevo tenant automáticamente para el usuario
+            from django.utils.text import slugify
+            import re
+            
+            # Generar nombre del tenant a partir del nombre del usuario o su email
+            tenant_name = f"{validated_data.get('first_name', '')} {validated_data.get('last_name', '')}".strip()
+            if not tenant_name:
+                tenant_name = validated_data.get('email', 'Usuario').split('@')[0]
+            
+            # Generar slug a partir del email (parte antes del @)
+            base_slug = validated_data.get('email', '').split('@')[0]
+            base_slug = slugify(base_slug)
+            # Asegurar que el slug solo contenga letras minúsculas, números y guiones
+            base_slug = re.sub(r'[^a-z0-9-]', '', base_slug.lower())
+            base_slug = base_slug[:50]  # Limitar a 50 caracteres
+            
+            # Asegurar que el slug sea único
+            slug = base_slug
+            counter = 1
+            while Tenant.objects.filter(slug=slug).exists():
+                slug = f"{base_slug}-{counter}"[:50]
+                counter += 1
+            
+            # Generar dominio a partir del slug
+            base_domain = f"{slug}.localhost"
+            domain = base_domain
+            counter = 1
+            while Tenant.objects.filter(domain=domain).exists():
+                domain = f"{slug}-{counter}.localhost"
+                counter += 1
+            
+            # Crear el tenant
+            tenant = Tenant.objects.create(
+                name=tenant_name[:100],  # Limitar a 100 caracteres
+                slug=slug,
+                domain=domain,
+                admin_email=validated_data.get('email'),
+                subscription_plan='free',
+                max_users=5,
+            )
+            
+            # Asignar al usuario como propietario del nuevo tenant
+            TenantUser.objects.create(
+                user=user,
+                tenant=tenant,
+                role='owner'
             )
         
         return user
@@ -99,22 +199,45 @@ class UserLoginSerializer(serializers.Serializer):
     password = serializers.CharField()
 
     def validate(self, attrs):
-        """Validate login credentials."""
+        """
+        Valida las credenciales de inicio de sesión.
+        Verifica que el usuario exista, esté activo y verificado.
+        """
         email = attrs.get('email')
         password = attrs.get('password')
         
         if email and password:
             user = authenticate(email=email, password=password)
             if not user:
-                raise serializers.ValidationError("Credenciales inválidas.")
+                raise serializers.ValidationError({
+                    'non_field_errors': [
+                        'El email o la contraseña son incorrectos. '
+                        'Verifica que hayas ingresado los datos correctamente.'
+                    ]
+                })
             if not user.is_active:
-                raise serializers.ValidationError("La cuenta está desactivada.")
+                raise serializers.ValidationError({
+                    'non_field_errors': [
+                        'Tu cuenta ha sido desactivada. '
+                        'Si crees que esto es un error, contacta al administrador del sistema.'
+                    ]
+                })
             if not user.is_verified:
-                raise serializers.ValidationError("La cuenta no está verificada.")
+                raise serializers.ValidationError({
+                    'non_field_errors': [
+                        'Tu cuenta aún no ha sido verificada. '
+                        'Por favor, revisa tu bandeja de entrada y haz clic en el enlace de verificación '
+                        'que enviamos a tu email. Si no recibiste el email, puedes solicitar uno nuevo.'
+                    ]
+                })
             
             attrs['user'] = user
         else:
-            raise serializers.ValidationError("Email y contraseña son requeridos.")
+            raise serializers.ValidationError({
+                'non_field_errors': [
+                    'Debes proporcionar tanto el email como la contraseña para iniciar sesión.'
+                ]
+            })
         
         return attrs
 
@@ -223,11 +346,29 @@ class EmailVerificationSerializer(serializers.Serializer):
 
     def validate_token(self, value):
         """Validate verification token."""
-        # This would be implemented based on your email verification system
-        # For now, we'll just validate the format
-        if len(value) != 32:
-            raise serializers.ValidationError("Token inválido.")
+        from users.models import EmailVerificationToken
+        
+        try:
+            verification_token = EmailVerificationToken.objects.get(token=value, is_used=False)
+            if verification_token.is_expired:
+                raise serializers.ValidationError("El token de verificación ha expirado.")
+            self.verification_token = verification_token
+        except EmailVerificationToken.DoesNotExist:
+            raise serializers.ValidationError("Token de verificación inválido.")
         return value
+    
+    def save(self):
+        """Mark user as verified."""
+        verification_token = self.verification_token
+        user = verification_token.user
+        user.is_verified = True
+        user.save()
+        
+        # Mark token as used
+        verification_token.is_used = True
+        verification_token.save()
+        
+        return user
 
 
 class TenantInvitationSerializer(serializers.ModelSerializer):
